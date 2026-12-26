@@ -1,163 +1,121 @@
-# RendererPlugin V2
+# RendererPlugin V3
 
-安卓端 Minecraft Java 版启动器的**渲染器插件**模板  
-本模板提供了一套 Kotlin DSL，用于在构建阶段将渲染器配置序列化为 JSON 并写入应用字符串资源  
-启动器通过读取 `AndroidManifest.xml` 中的 `meta-data` 来识别插件并加载渲染器库  
+A **renderer plugin** template for Minecraft: Java Edition launchers on Android.
+One APK can contain **many renderers**: drop their files into [`renderers/`](./renderers) and build.
 
-## 使用模板
+## Launcher support
 
-在 [AndroidManifest.xml](./app/src/main/AndroidManifest.xml) 中添加插件标记
+| Launcher reads | What it shows |
+|---|---|
+| `fclPlugin_V3` (needs launcher support, see Copper) | Every renderer in the pack |
+| `fclPlugin_V2` or the old `fclPlugin` format | Only the default renderer |
 
-```xml
-<!-- 引用新架构渲染器配置 -->
-<meta-data
-    android:name="fclPlugin_V2"
-    android:resource="@string/config" />
+A launcher without V3 support cannot list more than one renderer per APK.
 
-<!-- 可选：兼容旧版插件架构 -->
-<!-- 如插件支持新架构，启动器不会同时加载旧版本配置 -->
-<meta-data
-    android:name="fclPlugin"
-    android:value="true" />
+## Adding renderers
+
+```text
+renderers/
+├── mobilegl.apk          # a plugin APK from an upstream release
+├── mobileglues.apk
+├── krypton.aar           # or an AAR
+└── krypton.json          # optional, overrides the defaults
 ```
 
-启用 `resValues`，否则配置字符串无法正常写入
+1. Copy one `.aar` or `.apk` per renderer into `renderers/`.
+2. Commit and push, then download the APK from the **Actions** tab. To build locally run `./gradlew :app:assembleDebug`.
 
-```kotlin
-android {
-    buildFeatures {
-        resValues = true
-    }
+Only the native libraries (and the assets of an AAR) are taken from these files. Java code and Android resources are ignored.
+
+These renderers need no `.json`:
+
+| Library | Source |
+|---|---|
+| `libMobileGL.so` | [MobileGL](https://github.com/MobileGL-Dev/MobileGL) |
+| `libmobileglues.so` | [MobileGlues](https://github.com/MobileGL-Dev/MobileGlues-release) |
+| `libng_gl4es.so` | [Krypton Wrapper](https://github.com/MaxJubayerYT/Newer-NGG-FCLRendererPlugin) |
+
+Any other archive with exactly one library (not counting `libc++_shared.so`) is detected too. If there are several, add a `.json` and set `rendererGLPath`.
+
+Check the license of every renderer before you distribute a pack.
+
+## The `.json` file
+
+Every field is optional.
+
+```json
+{
+  "displayName": "My Renderer",
+  "rendererId": "opengles3",
+  "rendererGLPath": "**|libmyrenderer.so",
+  "rendererEGLPath": "**|libmyrenderer.so",
+  "dlopenLibPaths": ["**|libhelper.so"],
+  "minMCVer": "1.17",
+  "maxMCVer": null,
+  "default": true,
+  "env": [
+    { "type": "NormalEnv", "key": "LIBGL_ES", "value": "3" }
+  ]
 }
 ```
 
-放置渲染器库  
-将编译好的 `.so` 文件放入 `app/src/main/jniLibs/` 对应的 ABI 目录：
+| Field | Meaning |
+|---|---|
+| `displayName` | Name shown in the launcher. Must be unique in the pack |
+| `rendererId` | Renderer ID (`POJAV_RENDERER`), default `opengles3` |
+| `rendererGLPath` | OpenGL library |
+| `rendererEGLPath` | EGL library. Use `libEGL.so` for the system one |
+| `dlopenLibPaths` | Extra libraries to load first |
+| `minMCVer`, `maxMCVer` | Supported Minecraft versions |
+| `default` | The renderer that launchers without V3 support get. Otherwise the first file name |
+| `env` | Environment variables. Replaces the built-in list of that renderer |
 
-``` txt
-app/src/main/jniLibs/
-├── arm64-v8a/
-│   └── libxxx.so
-├── armeabi-v7a/
-│   └── libxxx.so
-├── x86/
-│   └── libxxx.so
-└── x86_64/
-    └── libxxx.so
-```
+`**|` means "inside the plugin's native library folder".
 
-## DSL API 参考
+A `.json` without an `.aar` or `.apk` also works: put its libraries in `app/src/main/jniLibs/<abi>/`.
 
-### `renderer(...)`
+### Environment variable types
 
+| `type` | Fields | Behaviour |
+|---|---|---|
+| `NormalEnv` | `key`, `value` | Always set |
+| `SelectableEnv` | `key`, `items` (`defaultValue`, `values`), `check`, `title` | User picks a value. `check`: `true`/`false` is the default of its on/off switch, `null` hides the switch |
+| `CustomizableEnv` | `key`, `defaultValue`, `title` | User types a value. Empty means unset |
+| `ToggleableEnv` | `key`, `value`, `toggle`, `title` | User turns it on or off |
 
-| 参数                | 类型             | 说明                                   |
-|-------------------|----------------|--------------------------------------|
-| `displayName`     | `String`       | 在启动器中显示的渲染器名称                        |
-| `rendererId`      | `String`       | 渲染器 ID，启动器将其配置到环境变量 `POJAV_RENDERER` |
-| `rendererGLPath`  | `String`       | 渲染器库路径，使用 `nativePath()` 构建          |
-| `rendererEGLPath` | `String`       | 渲染器 EGL 库路径，使用 `nativePath()` 构建     |
-| `dlopenLibPaths`  | `List<String>` | 需要额外 dlopen 的库路径列表                   |
-| `env`             | `List<Env>`    | 环境变量列表，使用 `buildEnvs()` 构建           |
-| `minMCVer`        | `String?`      | 最低支持的 MC 版本号（如 `"1.17"`），`null` 不限制  |
-| `maxMCVer`        | `String?`      | 最高支持的 MC 版本号，`null` 不限制              |
+`title` is `{ "key": "title_something" }`. Add a string with that name to `app/src/main/res/values/strings.xml` and a matching `meta-data` to the manifest.
 
-### `nativePath(string)`
+## Limits
 
-```kotlin
-nativePath("libXXX.so") // 返回 "**|libXXX.so"
-```
+- All renderers share one native library folder. The build stops if two of them ship **different** libraries with the same file name (`libc++_shared.so` is the exception: one copy is kept).
+- A renderer without libraries for the device's ABI is not usable on that device.
 
-将 `**|` 前缀拼接到库文件名前，启动器识别到此前缀后，会替换为插件实际的 `nativeLibraryDir` 路径
+## Using the DSL in your own project
 
-### `buildEnvs {}`
+`settings.gradle.kts`:
 
-#### `normal(key, value)` 
-
-固定环境变量，不可配置
-
-```kotlin
-normal("LIB_MESA_NAME", nativePath("libMesa.so"))
-```
-
-#### `selectable(key, items, check?, title?)`
-
-可根据预设值自由选择值的环境变量，启动器会根据插件提供的选项，提供配置入口  
-**该环境变量的值不支持拼接 nativeLibraryDir 路径**
-
-```kotlin
-selectable(
-    key = "GL_VERSION",
-    title = RendererConfig.MetaString("title_gl_version"), // 可选：标题资源索引
-    check = true, // 可选：给是否启用该环境变量的按钮提供一个默认值（true：默认启用，false：默认禁用，null：不显示按钮，始终启用）
-    items = RendererConfig.EnvItems(
-        defaultValue = "4.6",       // 默认值，且会被视为列表的其中一项，不必重复添加到 values 中
-        values = buildList {        // 所有可选项
-            add("4.5")
-            add("3.3")
-        }
-    )
-)
-```
-
-`title` 用于在 [AndroidManifest.xml](./app/src/main/AndroidManifest.xml) 中关联插件本地化字符串资源，需要额外声明 meta-data：
-
-```xml
-<meta-data
-    android:name="title_gl_version"
-    android:resource="@string/title_gl_version" />
-```
-
-#### `customizable(key, defaultValue?, title?)`
-
-可由用户自行编辑值的环境变量，启动器将提供一个输入框，自定义该环境变量的值  
-该值为 null 或留空时，启动器不使用该环境变量  
-**该环境变量的值不支持拼接 nativeLibraryDir 路径**
-
-```kotlin
-customizable(
-    key = "GL_VERSION",
-    title = RendererConfig.MetaString("title_gl_version"), // 可选，见上
-    defaultValue = "4.6"
-)
-```
-
-### `toggleable(key, value, toggle, title?)`
-
-可开关的环境变量，启动器将提供一个开关，决定是否使用该环境变量
-
-```kotlin
-toggleable(
-    key = "CUSTOM_ENV",
-    value = "VALUE",
-    toggle = false, // 默认为 true
-    title = RendererConfig.MetaString("title_custom_env") // 可选，见上
-)
-```
-
-## DSL 插件
-
-如果已有自己的项目，只需引用 DSL 插件即可使用相同的配置 DSL
-
-### settings.gradle.kts
 ```kotlin
 pluginManagement {
     repositories {
         maven("https://jitpack.io")
-        // ...
     }
 }
 ```
 
-### build.gradle.kts
+`build.gradle.kts`:
+
 ```kotlin
 buildscript {
     dependencies {
-        classpath("com.github.ZalithLauncher.RendererPlugin-v2:dsl:1.0.1")
+        classpath("com.github.CopperLauncher.RendererPlugin-v3:dsl:3.0.0")
     }
 }
 
-plugins {
-    // ...
-}
+apply(plugin = "com.launchers_plugin.renderer.dsl")
 ```
+
+See [app/build.gradle.kts](./app/build.gradle.kts) for how `loadRendererPack` is used. The DSL from V2 (`renderer`, `buildEnvs`, `nativePath`, `legacyManifest`) still works.
+
+## Credits
+
+Based on [RendererPlugin-v2](https://github.com/ZalithLauncher/RendererPlugin-v2).

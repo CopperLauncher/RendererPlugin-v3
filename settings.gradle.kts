@@ -21,6 +21,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RendererPlugin V2"
+rootProject.name = "RendererPlugin V3"
 include(":app")
 includeBuild("dsl")

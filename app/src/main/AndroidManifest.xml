@@ -16,6 +16,12 @@
             </intent-filter>
         </activity>
 
+        <!-- All renderers of the pack -->
+        <meta-data
+            android:name="fclPlugin_V3"
+            android:resource="@string/config_v3" />
+
+        <!-- Default renderer only, for launchers without V3 support -->
         <meta-data
             android:name="fclPlugin_V2"
             android:resource="@string/config" />
@@ -24,7 +30,7 @@
             android:name="title_backend_type"
             android:resource="@string/title_backend_type" />
 
-        <!--    兼容旧版渲染器插件架构    -->
+        <!-- Old plugin format, also the default renderer only -->
         <meta-data
             android:name="fclPlugin"
             android:value="true" />

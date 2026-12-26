@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.launchers_plugin.renderer"
-version = "1.0.1"
+version = "3.0.0"
 
 java {
     withSourcesJar()
@@ -19,10 +19,10 @@ dependencies {
 
 gradlePlugin {
     plugins {
-        create("rendererPluginV2Dsl") {
+        create("rendererPluginV3Dsl") {
             id = "com.launchers_plugin.renderer.dsl"
             implementationClass = "com.launchers_plugin.renderer.buildscript.RendererPlugin"
-            displayName = "Renderer Plugin V2 DSL"
+            displayName = "Renderer Plugin V3 DSL"
             description = "Gradle configuration DSL for Android Minecraft Java Edition launcher renderer plugins"
         }
     }
